@@ -1,5 +1,5 @@
-# Núcleo numérico (travado <2.0 por estabilidade com faiss-cpu e fastembed em Python 3.11)
-numpy>=1.26.4,<2.0
+# Núcleo numérico (compatível com pyarrow 26+, faiss-cpu e fastembed em Python 3.11)
+numpy>=2.0.0,<2.7
 pandas>=2.2.0
 scipy>=1.13.0
 pyarrow>=16.0.0

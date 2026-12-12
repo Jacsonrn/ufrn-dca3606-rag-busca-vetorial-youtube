@@ -13,7 +13,7 @@ dataset:
   max_word_count: 4000
   min_title_chars: 15
   max_title_chars: 120
-  corpus_videos: 1500
+  corpus_videos: 450
   retrieval_test_videos: 100
   generation_test_videos: 40
   raw_dir: "data/raw"
@@ -21,8 +21,14 @@ dataset:
   results_dir: "data/results"
 
 chunking:
-  chunk_sizes_words: [256, 512]
-  overlap_words: 50
+  chunk_sizes_words: [64, 160]
+  overlap_words_by_size:
+    64: 16
+    160: 32
+  max_chunks_by_size:
+    64: 3
+    160: 2
+  encoder_max_tokens: 128
   query_max_chars: 1000
   prompt_transcript_max_chars: 2500
 
@@ -50,7 +56,7 @@ retrieval:
       type: "IndexFlatIP"
     ivf:
       type: "IndexIVFFlat"
-      nlist_grid: [32, 64]
+      nlist_grid: [16, 32]
       nprobe_grid: [4, 8, 16]
     hnsw:
       type: "IndexHNSWFlat"
