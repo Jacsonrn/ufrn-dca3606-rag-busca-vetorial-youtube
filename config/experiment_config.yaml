@@ -1,0 +1,88 @@
+project:
+  name: "ufrn-dca3606-rag-busca-vetorial-youtube"
+  course: "DCA3606 - Inteligência Artificial (UFRN)"
+  professor: "Prof. Marcelo A. C. Fernandes"
+  author: "Jacson Arruda Ribeiro"
+  random_seed: 42
+
+dataset:
+  hf_repo: "PleIAs/YouTube-Commons"
+  parquet_file: "cctube_0.parquet"
+  languages: ["pt", "en"]
+  min_word_count: 150
+  max_word_count: 4000
+  min_title_chars: 15
+  max_title_chars: 120
+  corpus_videos: 1500
+  retrieval_test_videos: 100
+  generation_test_videos: 40
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  results_dir: "data/results"
+
+chunking:
+  chunk_sizes_words: [256, 512]
+  overlap_words: 50
+  query_max_chars: 1000
+  prompt_transcript_max_chars: 2500
+
+embeddings:
+  model_name: "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
+  dimension: 768
+  batch_size: 32
+  normalize_l2: true
+  fallback_cache_dir: "models_cache"
+
+archetype_anchors:
+  curiosidade_revelacao: "Uma revelação surpreendente revela um segredo que ninguém conhecia."
+  aviso_consequencia: "Um aviso importante explica o risco ou consequência de uma decisão."
+  validacao_dor: "Uma mensagem empática valida uma dor e oferece compreensão."
+  gancho_social: "Uma chamada convida o espectador a compartilhar com alguém."
+  curto_cortante: "Uma frase curta, direta e impactante."
+
+retrieval:
+  top_k: 5
+  candidate_pool_k: 25
+  rrf_k: 60
+  mmr_lambda: 0.7
+  faiss_indices:
+    flat:
+      type: "IndexFlatIP"
+    ivf:
+      type: "IndexIVFFlat"
+      nlist_grid: [32, 64]
+      nprobe_grid: [4, 8, 16]
+    hnsw:
+      type: "IndexHNSWFlat"
+      m_grid: [16, 32]
+      ef_construction: 100
+      ef_search_grid: [32, 64]
+
+generation:
+  temperature: 0.7
+  max_output_tokens: 512
+  cloud_llm:
+    provider: "google-genai"
+    model_cascade:
+      - "gemini-3.8-flash"
+      - "gemini-3.5-flash-lite"
+      - "gemini-flash-latest"
+      - "gemini-flash-lite-latest"
+      - "gemini-3.1-pro-preview"
+      - "gemma-4-26b-a4b-it"
+    enable_dynamic_discovery: true
+    filter_thought_parts: true
+  local_slm:
+    provider: "llama_cpp"
+    hf_repo: "Qwen/Qwen2.5-1.5B-Instruct-GGUF"
+    gguf_filename: "qwen2.5-1.5b-instruct-q4_k_m.gguf"
+    n_ctx: 2048
+    n_threads: 4
+  judge:
+    provider: "google-genai"
+    model_cascade:
+      - "gemini-3.1-pro-preview"
+      - "gemini-3.8-flash"
+      - "gemini-flash-latest"
+    temperature: 0.0
+    position_swap: true
