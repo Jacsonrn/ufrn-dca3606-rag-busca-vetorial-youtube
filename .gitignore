@@ -35,3 +35,6 @@ report/*.blg
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Local planning & internal tracking docs
+implementation_plan_unidade3.md
