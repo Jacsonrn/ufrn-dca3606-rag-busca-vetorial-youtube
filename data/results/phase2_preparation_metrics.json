@@ -1,0 +1,78 @@
+{
+  "filter_stats": {
+    "raw_shard_rows": 49967,
+    "native_target_lang_rows": 5312,
+    "after_quality_and_dedup_rows": 2967,
+    "language_counts_filtered": {
+      "en": 2967
+    }
+  },
+  "split_stats": {
+    "corpus_videos": 450,
+    "retrieval_test_videos": 100,
+    "generation_test_videos": 40,
+    "video_id_overlap_corpus_vs_test": 0,
+    "corpus_language_counts": {
+      "en": 450
+    },
+    "test_retrieval_language_counts": {
+      "en": 100
+    },
+    "test_generation_language_counts": {
+      "en": 40
+    },
+    "test_queries_with_sibling_channel_in_corpus": 16,
+    "corpus_word_count_median": 1041.5,
+    "corpus_title_len_median": 53.0
+  },
+  "archetype_counts": {
+    "aviso_consequencia": 128,
+    "curiosidade_revelacao": 101,
+    "curto_cortante": 94,
+    "gancho_social": 77,
+    "validacao_dor": 50
+  },
+  "title_encoding_stats": {
+    "count": 450,
+    "elapsed_sec": 109.988,
+    "docs_per_sec": 4.091
+  },
+  "query_transcript_encoding_stats": {
+    "count": 100,
+    "elapsed_sec": 172.411,
+    "docs_per_sec": 0.58
+  },
+  "query_title_encoding_stats": {
+    "count": 100,
+    "elapsed_sec": 24.469,
+    "docs_per_sec": 4.087
+  },
+  "chunk_metrics": {
+    "chunks_64": {
+      "chunk_size_words": 64,
+      "overlap_words": 16,
+      "max_chunks_per_video": 3,
+      "total_chunks": 1350,
+      "avg_chunks_per_video": 3.0,
+      "likely_truncated_pct": 0.0,
+      "encoding_stats": {
+        "count": 1350,
+        "elapsed_sec": 816.991,
+        "docs_per_sec": 1.652
+      }
+    },
+    "chunks_160": {
+      "chunk_size_words": 160,
+      "overlap_words": 32,
+      "max_chunks_per_video": 2,
+      "total_chunks": 895,
+      "avg_chunks_per_video": 1.99,
+      "likely_truncated_pct": 95.75,
+      "encoding_stats": {
+        "count": 895,
+        "elapsed_sec": 1178.487,
+        "docs_per_sec": 0.759
+      }
+    }
+  }
+}
