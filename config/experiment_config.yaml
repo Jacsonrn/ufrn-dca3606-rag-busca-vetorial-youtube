@@ -69,6 +69,8 @@ generation:
   max_output_tokens: 512
   cloud_llm:
     provider: "google-genai"
+    max_output_tokens: 2048
+    thinking_budget: 0
     model_cascade:
       - "gemini-3.8-flash"
       - "gemini-3.5-flash-lite"
@@ -86,6 +88,8 @@ generation:
     n_threads: 4
   judge:
     provider: "google-genai"
+    max_output_tokens: 2048
+    thinking_budget: 0
     model_cascade:
       - "gemini-3.1-pro-preview"
       - "gemini-3.8-flash"

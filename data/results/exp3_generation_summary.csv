@@ -1,0 +1,9 @@
+backend,ablation,n_videos,json_valid_pct,length_compliant_pct,latency_p50_ms,latency_p95_ms,mean_in_tokens,mean_out_tokens,models_used
+cloud_gemini,dense_rag,15,100.0,100.0,1860.3,2659.6,711.7,64.3,gemini-3.8-flash
+cloud_gemini,full_5arch,15,100.0,100.0,2245.4,2615.5,808.3,102.9,gemini-3.8-flash
+cloud_gemini,hybrid_mmr,15,100.0,100.0,1862.6,3138.8,716.7,63.9,gemini-3.8-flash
+cloud_gemini,zero_shot,15,100.0,100.0,2094.9,2424.4,619.4,63.5,gemini-3.8-flash
+local_slm_qwen1.5b,dense_rag,15,100.0,86.67,27200.5,50515.8,710.9,73.5,qwen2.5-1.5b-instruct-q4_k_m.gguf
+local_slm_qwen1.5b,full_5arch,15,100.0,40.0,39316.7,63193.0,795.7,107.7,qwen2.5-1.5b-instruct-q4_k_m.gguf
+local_slm_qwen1.5b,hybrid_mmr,15,100.0,86.67,26124.5,33134.4,716.1,77.2,qwen2.5-1.5b-instruct-q4_k_m.gguf
+local_slm_qwen1.5b,zero_shot,15,100.0,86.67,50433.0,62840.1,616.4,73.1,qwen2.5-1.5b-instruct-q4_k_m.gguf
