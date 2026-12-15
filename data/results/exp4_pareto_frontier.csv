@@ -1,0 +1,9 @@
+backend,ablation,n_videos,json_valid_pct,latency_p50_ms,latency_p95_ms,mean_in_tokens,mean_out_tokens,mean_cossim_gt_mean,mean_cossim_gt_ci_low,mean_cossim_gt_ci_high,ild_mean,ild_ci_low,ild_ci_high,unique_archetypes_mean,unique_archetypes_ci_low,unique_archetypes_ci_high,length_compliant_mean,length_compliant_ci_low,length_compliant_ci_high,composite_quality_mean,composite_quality_ci_low,composite_quality_ci_high,is_pareto_optimal
+cloud_gemini,dense_rag,15,100.0,1860.31,2659.62,711.7,64.3,0.5819,0.462,0.6937,0.3236,0.2407,0.4118,2.3333,1.8667,2.8,1.0,1.0,1.0,0.5779,0.5299,0.6165,True
+cloud_gemini,full_5arch,15,100.0,2245.41,2615.5,808.3,102.9,0.46,0.3754,0.5379,0.5316,0.4758,0.584,2.4667,2.1333,2.8,1.0,1.0,1.0,0.5926,0.5596,0.6198,True
+cloud_gemini,hybrid_mmr,15,100.0,1862.63,3138.83,716.7,63.9,0.5677,0.4588,0.6698,0.3619,0.3038,0.4176,2.1333,1.6667,2.6,1.0,1.0,1.0,0.5745,0.5305,0.609,False
+cloud_gemini,zero_shot,15,100.0,2094.86,2424.36,619.4,63.5,0.5666,0.4606,0.6668,0.3676,0.3065,0.4297,2.0667,1.7333,2.4,1.0,1.0,1.0,0.5729,0.5334,0.6034,False
+local_slm_qwen1.5b,dense_rag,15,100.0,27200.55,50515.78,710.9,73.5,0.4788,0.3849,0.5707,0.3456,0.2815,0.4162,2.0,1.6,2.4,0.8667,0.6667,1.0,0.5073,0.4586,0.5531,False
+local_slm_qwen1.5b,full_5arch,15,100.0,39316.69,63192.99,795.7,107.7,0.432,0.3439,0.5241,0.44,0.3403,0.5356,2.2667,1.7333,2.8,0.4,0.1333,0.6667,0.4319,0.3634,0.4958,False
+local_slm_qwen1.5b,hybrid_mmr,15,100.0,26124.53,33134.45,716.1,77.2,0.4466,0.3515,0.5464,0.428,0.354,0.5066,2.1333,1.6667,2.6667,0.8667,0.6667,1.0,0.522,0.4713,0.5715,False
+local_slm_qwen1.5b,zero_shot,15,100.0,50432.98,62840.09,616.4,73.1,0.5012,0.3969,0.6075,0.3589,0.2864,0.4326,2.1333,1.7333,2.5333,0.8667,0.6667,1.0,0.5238,0.4785,0.5641,False

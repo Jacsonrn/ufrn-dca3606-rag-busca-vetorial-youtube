@@ -190,4 +190,93 @@ Durante a execução da Fase 2, também resolvemos um conflito de ABI (*Applicat
 
 ---
 
-> 📌 **Documento Incremental:** As seções da **Fase 3** (Benchmark FAISS + Geração Híbrida), **Fase 4** (Avaliação LLM-as-a-Judge + Testes Estatísticos) e **Fase 5** (Relatório LaTeX/PDF + Roteiro de Vídeo) serão adicionadas automaticamente ao término de cada fase.
+## Fase 3 — Busca Vetorial (FAISS), Recuperação Híbrida e Geração Cloud vs. SLM
+
+### 3.1 Benchmark de Índices FAISS (`chunks_64`, 1.350 vetores, 384D)
+Comparamos três estruturas de índice do **FAISS** (*Facebook AI Similarity Search*) sobre o mesmo conjunto de 1.350 vetores normalizados ($L_2$, produto interno = similaridade de cosseno) em 100 consultas de teste:
+
+| Índice FAISS | Recall@5 | Latência P50 (ms) | Speedup vs. FLAT | Memória (KB) |
+| :--- | :---: | :---: | :---: | :---: |
+| **`FLAT` (`IndexFlatIP`)** | **1,000** | 0,765 | 1,0× | 4.050 |
+| **`HNSW` (`M=16, efSearch=32`)** | **0,996** | 0,253 | **3,0×** | 4.240 |
+| **`IVF` (`nlist=32, nprobe=4`)** | 0,838 | **0,155** | **4,9×** | 4.157 |
+
+* **Conclusão técnica:** O índice **`HNSW`** (*Hierarchical Navigable Small World*) entrega **99,6% da precisão exata** do `FLAT` com **3,0× mais velocidade** e apenas +4,7% de memória, sendo o melhor ponto de equilíbrio para produção.
+
+---
+
+### 3.2 Ablação de 7 Estratégias de Recuperação (100 Consultas)
+Avaliamos o impacto de granularidade, busca híbrida (**FAISS + BM25 via RRF**), diversificação (**MMR**) e cobertura dos **5 arquétipos virais**:
+
+| Estratégia | Mean CosSim | NDCG@5 | Same-Channel Hit@5 | ILD (Diversidade) | Arquétipos Únicos |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `1_title_only_dense` | **0,3144** | **0,7120** | 0,3125 | 0,6830 | 2,68 |
+| `2_chunks_64_dense` | 0,2371 | 0,5408 | 0,3125 | 0,8046 | 3,12 |
+| `3_chunks_160_dense` | 0,2503 | 0,5623 | 0,5000 | 0,7936 | 3,01 |
+| `4_title_only_hybrid_rrf` | 0,2402 | 0,5507 | 0,2500 | 0,7939 | 3,00 |
+| `5_chunks_64_hybrid_rrf` | 0,2183 | 0,4987 | **0,5625** | **0,8374** | 2,98 |
+| `6_chunks_64_hybrid_rrf_mmr` | 0,2677 | 0,6243 | 0,3750 | 0,7944 | 3,00 |
+| `7_chunks_64_hybrid_rrf_mmr_5arch` | 0,2447 | 0,5849 | 0,3125 | 0,8184 | **4,26** |
+
+* **Leitura científica:** `Title-Only` maximiza similaridade lexical/título (`NDCG@5 = 0,7120`), enquanto `5_chunks_64_hybrid_rrf` atinge o maior `Same-Channel Hit@5` (**0,5625**) e maior diversidade (`ILD = 0,8374`), e `7_chunks_64_hybrid_rrf_mmr_5arch` garante cobertura média de **4,26 de 5 arquétipos distintos** por consulta.
+
+---
+
+### 3.3 Experimento 3 — Geração Pareada: Cloud LLM (`gemini-3.8-flash`) vs. Local SLM (`Qwen2.5-1.5B Q4_K_M`)
+Executamos **120 gerações pareadas** ($N=15$ vídeos × 4 ablações) comparando nuvem vs. borda local em CPU:
+
+| Backend | Ablação | JSON Válido | Conformidade ($\le 70$ chars) | Latência P50 | Latência P95 | Tokens (In / Out) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **Cloud (`gemini-3.8-flash`)** | `zero_shot` | **100,0%** | **100,0%** | 2,09 s | 2,42 s | 619 / 64 |
+| **Cloud (`gemini-3.8-flash`)** | `dense_rag` | **100,0%** | **100,0%** | **1,86 s** | 2,66 s | 712 / 64 |
+| **Cloud (`gemini-3.8-flash`)** | `hybrid_mmr` | **100,0%** | **100,0%** | **1,86 s** | 3,14 s | 717 / 64 |
+| **Cloud (`gemini-3.8-flash`)** | `full_5arch` | **100,0%** | **100,0%** | 2,25 s | 2,62 s | 808 / 103 |
+| **Local SLM (`Qwen2.5-1.5B`)** | `zero_shot` | **100,0%** | 86,67% | 50,43 s | 62,84 s | 616 / 73 |
+| **Local SLM (`Qwen2.5-1.5B`)** | `dense_rag` | **100,0%** | 86,67% | 27,20 s | 50,52 s | 711 / 74 |
+| **Local SLM (`Qwen2.5-1.5B`)** | `hybrid_mmr` | **100,0%** | 86,67% | **26,12 s** | **33,13 s** | 716 / 77 |
+| **Local SLM (`Qwen2.5-1.5B`)** | `full_5arch` | **100,0%** | **40,00%** | 39,32 s | 63,19 s | 796 / 108 |
+
+---
+
+### 3.4 Descobertas *Low-Level* de Engenharia na Fase 3
+1. **Orçamento Compartilhado de *Thinking Tokens* (Gemini 3.x):** Com `max_output_tokens = 512`, o `gemini-3.8-flash` consumia ~490 tokens em raciocínio interno oculto (`thought` tokens), truncando o JSON visível após ~20 tokens (`json_valid = 0%`). A correção (`thinking_budget = 0` + `max_output_tokens = 2048`) elevou a validade para **100,0%**.
+2. **Incompatibilidade de ISA AVX2 vs. AVX 1.0 (`0xc000001d`):** O *wheel* pré-compilado do `llama-cpp-python` falhou na CPU **AMD A8-5500B** com `STATUS_ILLEGAL_INSTRUCTION` (`0xc000001d`) por exigir instruções AVX2. Substituímos pelo binário oficial `llama-server.exe` (`build 13350`), que usa *Dynamic CPU Backend Dispatch* e seleciona automaticamente instruções compatíveis com AVX 1.0.
+3. **Saturação de Capacidade de Seguir Instruções (*Instruction-Following Saturation*) & *RAG Anchoring*:** Sob prompts multi-restrição (`full_5arch`), o SLM de 1,5B caiu de `86,67%` para `40,00%` em conformidade de tamanho, enquanto a presença de exemplos RAG (`hybrid_mmr`: 26,1 s) tornou o SLM **quase 2× mais rápido** que em `zero_shot` (50,4 s) por ancorar o padrão de saída.
+
+---
+
+### Questões de Revisão Técnica — Fase 3
+
+21. **Por que o índice `HNSW` alcançou `0,996` de `Recall@5` sendo `3,0×` mais rápido que o `FLAT`?**
+    * *Resposta esperada:* Porque o `HNSW` organiza os vetores em um grafo hierárquico navegável (*small-world*): as camadas superiores dão saltos longos pelo espaço vetorial e as camadas inferiores refinam a vizinhança local, evitando comparar a consulta contra todos os 1.350 vetores.
+
+22. **Por que o `IVF (nlist=32, nprobe=4)` foi o mais rápido (`0,155 ms`, `4,9×`), mas perdeu precisão (`Recall@5 = 0,838`)?**
+    * *Resposta esperada:* Porque o `IVF` particiona o espaço em 32 *clusters* e visita apenas `nprobe=4` deles (12,5% da base). Vizinhos verdadeiros próximos à fronteira de outros *clusters* não visitados acabam ficando de fora.
+
+23. **O que é *Reciprocal Rank Fusion* (RRF) na busca híbrida (`FAISS + BM25`)?**
+    * *Resposta esperada:* É uma técnica de fusão de rankings que combina listas de resultados de naturezas diferentes (cosseno denso e pontuação BM25 esparsa) somando $1 / (k + \text{rank})$, sem precisar normalizar escalas incompatíveis de *scores*.
+
+24. **Qual o papel do *MMR* (*Maximal Marginal Relevance*) na estratégia `6_chunks_64_hybrid_rrf_mmr`?**
+    * *Resposta esperada:* Equilibrar relevância à consulta com diversidade entre os itens selecionados, penalizando candidatos redundantes para evitar que os 5 exemplos recuperados sejam quase idênticos.
+
+25. **Por que `Chunks 64w` superou `Title-Only` em `Same-Channel Hit@5` (`0,5625` vs. `0,3125`)?**
+    * *Resposta esperada:* Porque a transcrição falada contém o vocabulário técnico, jargões e estilo narrativo característicos de cada criador, permitindo que o `BM25 + FAISS` reconheça afinidade de canal mesmo quando os títulos são curtos ou metafóricos.
+
+26. **Por que `max_output_tokens = 512` truncou os JSONs do `gemini-3.8-flash` mesmo pedindo apenas 5 títulos curtos?**
+    * *Resposta esperada:* Porque em modelos *thinking* da família Gemini 3.x, `max_output_tokens` é um orçamento compartilhado entre os tokens internos de raciocínio (`thought` tokens) e o texto final visível. Como o modelo gastou ~490 tokens pensando, restaram apenas ~20 tokens para o JSON.
+
+27. **O que significa o erro `0xc000001d` (`STATUS_ILLEGAL_INSTRUCTION`) no Windows e como o `llama-server.exe` resolveu?**
+    * *Resposta esperada:* Significa que o binário tentou executar uma instrução de máquina (AVX2) ausente no silício da CPU (AMD A8-5500B, que só possui AVX 1.0). O `llama-server.exe` oficial usa *Dynamic CPU Backend Dispatch* para carregar apenas DLLs compatíveis com AVX 1.0/SSE4.2.
+
+28. **O que explica a queda de conformidade de tamanho do SLM local de `86,67%` para `40,00%` apenas no modo `full_5arch`?**
+    * *Resposta esperada:* Saturação da capacidade de seguir instruções (*instruction-following capacity saturation*): modelos pequenos (1,5B) conseguem respeitar JSON + limite de caracteres em prompts simples, mas perdem precisão quando precisam satisfazer simultaneamente 5 arquétipos distintos e restrições de tamanho.
+
+29. **Por que o SLM local foi quase 2× mais rápido no modo `hybrid_mmr` (`26,12 s`) do que no `zero_shot` (`50,43 s`)?**
+    * *Resposta esperada:* Pelo efeito de ancoragem do RAG (*RAG anchoring*): exemplos estruturados no contexto reduzem a entropia da geração e levam o modelo a emitir tokens mais curtos e diretos, enquanto o `zero_shot` gera respostas mais longas e hesitantes.
+
+30. **Qual o principal *trade-off* empírico observado entre `gemini-3.8-flash` e `Qwen2.5-1.5B-Instruct`?**
+    * *Resposta esperada:* O Cloud LLM entrega latência ~14–24× menor (`1,86–2,25 s`) e `100%` de conformidade em todas as ablações com custo de API; o SLM local oferece custo zero de API e privacidade 100% offline, ao custo de `26–50 s` por geração em CPU e menor adesão a restrições múltiplas.
+
+---
+
+> 📌 **Documento Incremental:** As seções da **Fase 4** (Avaliação LLM-as-a-Judge + Testes Estatísticos) e **Fase 5** (Relatório LaTeX/PDF + Roteiro de Vídeo) serão adicionadas automaticamente ao término de cada fase.

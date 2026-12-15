@@ -1,0 +1,11 @@
+{
+  "n_pairs": 10,
+  "list_a": "cloud_zero_shot",
+  "list_b": "cloud_full_5arch",
+  "zero_shot_wins": 9,
+  "full_5arch_wins": 1,
+  "ties": 0,
+  "position_consistency_pct": 100.0,
+  "mean_score_zero_shot": 8.12,
+  "mean_score_full_5arch": 6.05
+}
