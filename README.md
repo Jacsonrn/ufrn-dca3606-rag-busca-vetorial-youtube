@@ -16,7 +16,13 @@ Projeto de inteligência artificial aplicada a Processamento de Linguagem Natura
 * **Discente:** Jacson Arruda Ribeiro
 * **Software em Produção Relacionado:** **Shorts Factory AI** ([shortsfactory.ia.br](https://shortsfactory.ia.br))
 * **Dataset Público:** [`PleIAs/YouTube-Commons`](https://huggingface.co/datasets/PleIAs/YouTube-Commons) (`cctube_0.parquet`, licença CC-BY-4.0)
-* **Entregáveis Principais:** [`report/main.pdf`](report/main.pdf) (Relatório LaTeX, 9 páginas) | [`Fundamentacao_Teorica.md`](Fundamentacao_Teorica.md) (45 Questões de Defesa) | [`video/roteiro_apresentacao.md`](video/roteiro_apresentacao.md) (Roteiro 4–5 min)
+* **Entregáveis Principais:** [`report/main.pdf`](report/main.pdf) (Relatório LaTeX, 9 páginas) | [`Fundamentacao_Teorica.md`](Fundamentacao_Teorica.md) (45 Questões de Defesa)
+
+<p align="center">
+  <a href="https://drive.google.com/file/d/147kOc-WFq0Vb2uR80Q2TSbfPUL8ePTJt/view?usp=sharing" target="_blank">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20Assistir%20V%C3%ADdeo%20de%20Apresenta%C3%A7%C3%A3o%20(4--5%20min)-Google%20Drive-FF0000?style=for-the-badge&logo=googledrive&logoColor=white" alt="Assistir Vídeo de Apresentação" />
+  </a>
+</p>
 
 ---
 
@@ -154,8 +160,6 @@ ufrn-dca3606-rag-busca-vetorial-youtube/
 │   ├── rag_pipeline.py               # 4 ablações (zero_shot, dense_rag, hybrid_mmr, full_5arch)
 │   ├── evaluator.py                  # Métricas automáticas + LLM-as-a-Judge Position-Swap
 │   └── stats_analysis.py             # Wilcoxon, Bootstrap IC 95% e Fronteira de Pareto
-├── video/
-│   └── roteiro_apresentacao.md       # Roteiro cronometrado (4–5 min)
 ├── Fundamentacao_Teorica.md          # Teoria completa + 45 questões de defesa
 ├── requirements.txt
 └── README.md
@@ -199,7 +203,7 @@ pdflatex -interaction=nonstopmode main.tex
 - [x] **Fase 2:** Engenharia do dataset `PleIAs/YouTube-Commons`, split anti-leakage (`450 / 100 / 40`) e embeddings (`Title-Only`, `Chunks 64w`, `Chunks 160w`).
 - [x] **Fase 3:** Benchmark FAISS (`FLAT` vs. `IVF` vs. `HNSW`), 7 estratégias de recuperação e 120 gerações pareadas (`gemini-3.8-flash` vs. `Qwen2.5-1.5B`).
 - [x] **Fase 4:** Avaliação automática, Wilcoxon ($\alpha=0{,}05$), Bootstrap IC 95%, Fronteira de Pareto, *LLM-as-a-Judge* (*Position-Swap*) e 5 figuras em 300 DPI.
-- [x] **Fase 5:** Relatório LaTeX/PDF (`9` páginas), roteiro de vídeo (4–5 min), `Fundamentacao_Teorica.md` (45 questões) e `README.md`.
+- [x] **Fase 5:** Relatório LaTeX/PDF (`9` páginas), vídeo de apresentação (4–5 min), `Fundamentacao_Teorica.md` (45 questões) e `README.md`.
 
 ---
 
