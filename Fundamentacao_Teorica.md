@@ -62,7 +62,7 @@ Para investigar o espectro completo de custo, latência e capacidade de seguir i
 
 #### 5. Engenharia Reprodutível, Restrições SIMD (`AVX1` vs. `AVX2`) e Isolamento Acadêmico
 * **Diagnóstico de CPU (`AVX1` sem `AVX2`):** A CPU de teste (`AMD A8-5500B`) suporta instruções vetoriais **AVX 1.0 + FMA3**, mas **não possui AVX2**. Muitos binários pré-compilados modernos falham com erro de instrução ilegal (*SIGILL*) nesse hardware. O *smoke test* comprovou que o *wheel* CPU de `llama-cpp-python 0.3.38` roda com `EXIT_CODE=0`.
-* **Isolamento vs. Produção (`seletortiktok`):** Manter os experimentos em repositório acadêmico isolado (`ufrn-dca3606-rag-busca-vetorial-youtube`) evita contaminar o software em produção, garante reprodutibilidade com `seed=42`, dependências travadas em `.venv` e proteção de credenciais (`.env` no `.gitignore`).
+* **Isolamento vs. Produção (**Shorts Factory AI** (`https://shortsfactory.ia.br`)):** Manter os experimentos em repositório acadêmico isolado (`ufrn-dca3606-rag-busca-vetorial-youtube`) evita contaminar o software em produção, garante reprodutibilidade com `seed=42`, dependências travadas em `.venv` e proteção de credenciais (`.env` no `.gitignore`).
 
 ---
 
@@ -92,7 +92,7 @@ Para investigar o espectro completo de custo, latência e capacidade de seguir i
 8. **Por que testar `llama-cpp-python` no *smoke test* foi crítico em uma CPU AMD A8-5500B (sem AVX2)?**
    * *Resposta esperada:* Porque muitos *wheels* compilados para x86-64 assumem suporte a instruções AVX2. Em uma CPU que possui apenas AVX1 + FMA3, um binário compilado com AVX2 falharia em tempo de execução com erro de instrução ilegal (*SIGILL*). O *smoke test* confirmou compatibilidade real (`EXIT_CODE=0`) antes de investir tempo nos experimentos longos.
 
-9. **Por que criamos um repositório acadêmico isolado em vez de rodar os experimentos diretamente no app `seletortiktok` em produção?**
+9. **Por que criamos um repositório acadêmico isolado em vez de rodar os experimentos diretamente no app **Shorts Factory AI** (`https://shortsfactory.ia.br`) em produção?**
    * *Resposta esperada:* Para evitar acoplamento com APIs externas pagas, não impactar usuários ou dados de produção, garantir reprodutibilidade científica com sementes fixas (`seed=42`) e permitir ablações controladas (como comparar chunking de transcrições vs. títulos) que não existem no pipeline de produção.
 
 10. **Qual o papel conjunto de `.venv`, `seed=42` e `.env` no `.gitignore` para reprodutibilidade e segurança?**
@@ -102,7 +102,7 @@ Para investigar o espectro completo de custo, latência e capacidade de seguir i
 
 # 📅 FASE 2: Engenharia do Dataset, Anti-Leakage, Embeddings e Chunking
 
-Nesta fase, executamos o pipeline completo de preparação de dados (`experiments/01_prepare_data.py`), aplicando filtragem rigorosa anti-vazamento (*data leakage*) sobre o dataset público `PleIAs/YouTube-Commons` (`cctube_0.parquet`), classificando o corpus nos 5 arquétipos de copywriting do `seletortiktok` e comparando empiricamente três estratégias de representação vetorial em CPU: **Title-Only**, **Chunks 64w** e **Chunks 160w**.
+Nesta fase, executamos o pipeline completo de preparação de dados (`experiments/01_prepare_data.py`), aplicando filtragem rigorosa anti-vazamento (*data leakage*) sobre o dataset público `PleIAs/YouTube-Commons` (`cctube_0.parquet`), classificando o corpus nos 5 arquétipos de copywriting do **Shorts Factory AI** (`https://shortsfactory.ia.br`) e comparando empiricamente três estratégias de representação vetorial em CPU: **Title-Only**, **Chunks 64w** e **Chunks 160w**.
 
 ---
 
@@ -110,7 +110,7 @@ Nesta fase, executamos o pipeline completo de preparação de dados (`experiment
 
 | Estratégia de Representação | Documentos | Tempo CPU (`A8-5500B`) | Vazão (`docs/s`) | Truncamento >128 tok |
 | :--- | ---: | ---: | ---: | ---: |
-| **Title-Only** (padrão `seletortiktok`) | 450 títulos | **109,99 s** | **4,09** | **0,00%** |
+| **Title-Only** (padrão **Shorts Factory AI** (`https://shortsfactory.ia.br`)) | 450 títulos | **109,99 s** | **4,09** | **0,00%** |
 | **Chunks 64w** (`overlap=16w`, até 3/vídeo) | 1.350 chunks | 816,99 s | 1,65 | **0,00%** |
 | **Chunks 160w** (`overlap=32w`, até 2/vídeo) | 895 chunks | 1.178,49 s | 0,76 | **95,75%** |
 
@@ -130,10 +130,10 @@ Por isso, `src/data_loader.py` impôs três barreiras sequenciais:
 2. **Deduplicação Dupla:** Remoção de duplicatas por `video_id` e por título normalizado, restando `2.967` vídeos únicos (todos em inglês nativo `en`).
 3. **Asserção Formal de Disjunção:** Garantia programática de que `set(corpus['video_id']).isdisjoint(set(test_ret['video_id']))` (sobreposição observada = `0`).
 
-#### 2. Ponte Produção (`seletortiktok`) vs. Benchmark Científico (`YouTube-Commons`)
-No software em produção (`seletortiktok`), os títulos de referência são filtrados por métricas de engajamento da YouTube Data API (`outlier_score >= 2.0` e `VPD >= p75`). O `YouTube-Commons` (licença CC-BY-4.0) não fornece `view_count`, mas oferece **transcrições reais completas + títulos reais** sem restrições de propriedade intelectual.
+#### 2. Ponte Produção (**Shorts Factory AI** (`https://shortsfactory.ia.br`)) vs. Benchmark Científico (`YouTube-Commons`)
+No software em produção (**Shorts Factory AI** (`https://shortsfactory.ia.br`)), os títulos de referência são filtrados por métricas de engajamento da YouTube Data API (`outlier_score >= 2.0` e `VPD >= p75`). O `YouTube-Commons` (licença CC-BY-4.0) não fornece `view_count`, mas oferece **transcrições reais completas + títulos reais** sem restrições de propriedade intelectual.
 
-Para unir os dois mundos, aplicamos as mesmas **5 âncoras de copywriting (`ANCHORS`)** do `seletortiktok` sobre os embeddings dos `450` títulos do corpus, rotulando cada vídeo no arquétipo mais próximo por similaridade de cosseno.
+Para unir os dois mundos, aplicamos as mesmas **5 âncoras de copywriting (`ANCHORS`)** do **Shorts Factory AI** (`https://shortsfactory.ia.br`) sobre os embeddings dos `450` títulos do corpus, rotulando cada vídeo no arquétipo mais próximo por similaridade de cosseno.
 
 #### 3. Projeção Cross-Lingual Zero-Shot no Espaço de 768 Dimensões
 Embora os `450` títulos filtrados estejam em inglês (`en`) e as 5 âncoras (`ANCHORS`) estejam escritas em português (`pt`), o encoder `paraphrase-multilingual-mpnet-base-v2` foi treinado via destilação de conhecimento multilíngue para alinhar significados equivalentes entre idiomas na mesma região geométrica de $\mathbb{R}^{768}$.
@@ -147,7 +147,7 @@ Inspecionando o `tokenizer.json` local do modelo ONNX, descobrimos que ele impõ
 
 > [!IMPORTANT]
 > **Por que `Chunks 160w` foi 44% mais lento mesmo tendo 34% menos chunks?**
-> Em encoders Transformer como o MPNet, a autoatenção possui **complexidade quadrática $O(L^2)$** no comprimento da sequência de tokens $L$ (cada token compara sua afinidade com todos os outros $L$ tokens). Como os chunks de 160 palavras saturam o limite máximo de $L=128$ tokens enquanto os de 64 palavras ficam abaixo dele, o custo por documento explode — levando `1.178,49 s` para 895 chunks (`0,76 docs/s`) contra `816,99 s` para 1.350 chunks (`1,65 docs/s`). Já o modo **Title-Only** do `seletortiktok` levou apenas `109,99 s` (`4,09 docs/s`), sendo **7,4× a 10,7× mais rápido**.
+> Em encoders Transformer como o MPNet, a autoatenção possui **complexidade quadrática $O(L^2)$** no comprimento da sequência de tokens $L$ (cada token compara sua afinidade com todos os outros $L$ tokens). Como os chunks de 160 palavras saturam o limite máximo de $L=128$ tokens enquanto os de 64 palavras ficam abaixo dele, o custo por documento explode — levando `1.178,49 s` para 895 chunks (`0,76 docs/s`) contra `816,99 s` para 1.350 chunks (`1,65 docs/s`). Já o modo **Title-Only** do **Shorts Factory AI** (`https://shortsfactory.ia.br`) levou apenas `109,99 s` (`4,09 docs/s`), sendo **7,4× a 10,7× mais rápido**.
 
 #### 5. Sinais Objetivos de Relevância (`Same-Channel Hit@5`) e Compatibilidade ABI (NumPy / PyArrow)
 Como não há rotulagem humana par-a-par no dataset público, preservamos `16` consultas cujo canal também possui outros vídeos no Corpus. Isso permite medir **`Same-Channel Hit@5`** (se o recuperador encontra vídeos estilisticamente irmãos do mesmo criador) em complemento à similaridade semântica com o título real.
@@ -164,8 +164,8 @@ Durante a execução da Fase 2, também resolvemos um conflito de ABI (*Applicat
 12. **Como garantimos matematicamente a ausência de vazamento entre o Corpus (450) e o Teste de Recuperação (100)?**
     * *Resposta esperada:* Aplicando deduplicação dupla (por `video_id` e título normalizado) antes do split e validando por asserção explícita que a interseção de conjuntos é vazia: `corpus_ids ∩ test_ret_ids = ∅` (`0` sobreposições).
 
-13. **Por que o `seletortiktok` indexa títulos em produção, enquanto na Fase 2 também criamos índices de chunks de transcrição (64w e 160w)?**
-    * *Resposta esperada:* Em produção, o `seletortiktok` busca apenas títulos curtos para economizar latência e memória. Na pesquisa acadêmica, comparar `Title-Only` contra `Chunks 64w` e `Chunks 160w` permite responder cientificamente se indexar o conteúdo falado (transcrição) melhora a recuperação semântica e qual o custo computacional desse ganho.
+13. **Por que o **Shorts Factory AI** (`https://shortsfactory.ia.br`) indexa títulos em produção, enquanto na Fase 2 também criamos índices de chunks de transcrição (64w e 160w)?**
+    * *Resposta esperada:* Em produção, o **Shorts Factory AI** (`https://shortsfactory.ia.br`) busca apenas títulos curtos para economizar latência e memória. Na pesquisa acadêmica, comparar `Title-Only` contra `Chunks 64w` e `Chunks 160w` permite responder cientificamente se indexar o conteúdo falado (transcrição) melhora a recuperação semântica e qual o custo computacional desse ganho.
 
 14. **O que é o fenômeno do *truncamento silencioso à direita* em encoders Transformer e qual foi seu impacto em `Chunks 160w` (95,75%) vs. `Chunks 64w` (0,00%)?**
     * *Resposta esperada:* É o descarte automático dos tokens que ultrapassam o limite `max_length = 128` do tokenizador ONNX sem gerar erro. Em `Chunks 64w`, 0,00% dos blocos excederam o limite; em `Chunks 160w`, 95,75% dos chunks perderam seu conteúdo final silenciosamente.
@@ -279,4 +279,112 @@ Executamos **120 gerações pareadas** ($N=15$ vídeos × 4 ablações) comparan
 
 ---
 
-> 📌 **Documento Incremental:** As seções da **Fase 4** (Avaliação LLM-as-a-Judge + Testes Estatísticos) e **Fase 5** (Relatório LaTeX/PDF + Roteiro de Vídeo) serão adicionadas automaticamente ao término de cada fase.
+---
+
+## Fase 4 — Avaliação Rigorosa, Estatística e Gráficos ✅
+
+Nesta fase implementamos `src/evaluator.py`, `src/stats_analysis.py`, `experiments/04_evaluate_judge.py` e `experiments/05_generate_plots.py`, consolidando as 120 gerações pareadas ($N=15$ vídeos $\times$ 4 ablações $\times$ 2 backends), os intervalos de confiança via **Bootstrap (2.000 reamostragens)**, os testes pareados não-paramétricos de **Wilcoxon ($\alpha = 0{,}05$)**, a **Fronteira de Pareto** e a avaliação cega **LLM-as-a-Judge com Position-Swap**.
+
+### 4.1 Métricas Automáticas e Qualidade Composta
+
+Cada geração produzida para um vídeo de teste $v$ contém uma lista de até 5 títulos sugeridos $T_v = \{t_1, \dots, t_5\}$ e é avaliada em 4 eixos:
+1. **`mean_cossim_gt`**: Similaridade de cosseno média entre os embeddings dos títulos gerados e o título real (*ground truth*) do vídeo no YouTube. Mede **aderência temática e literal**.
+2. **`ild` (*Intra-List Diversity*)**: Distância média de cosseno par-a-par ($1 - \cos(t_i, t_j)$) dentro da lista $T_v$. Mede **diversidade semântica** entre as 5 sugestões.
+3. **`unique_archetypes`**: Quantidade de arquétipos virais distintos cobertos pelos 5 títulos (de 1 a 5).
+4. **`length_compliant`**: Proporção de títulos dentro do limite editorial ideal ($\le 70$ caracteres).
+
+A métrica agregada utilizada na Fronteira de Pareto é a **Qualidade Composta**:
+$$\text{CompositeQuality} = 0{,}35 \cdot \text{CosSim}_{GT} + 0{,}30 \cdot \text{ILD} + 0{,}20 \cdot \frac{\text{UniqueArch}}{5} + 0{,}15 \cdot \text{LengthComp}$$
+
+### 4.2 Resumo com Bootstrap IC 95% ($N=15$ vídeos)
+
+| Backend | Ablação | JSON Valid (%) | Latência P50 (ms) | CosSim GT [IC 95%] | ILD [IC 95%] | Arq. Únicos | Length Comp. | Qualidade Composta [IC 95%] |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `cloud_gemini` | `dense_rag` | 100,0% | **1.860,31** | **0,5819** [0,462–0,694] | 0,3236 [0,241–0,412] | 2,33 | 100,0% | 0,5779 [0,530–0,617] ★ |
+| `cloud_gemini` | `full_5arch` | 100,0% | 2.245,41 | 0,4600 [0,375–0,538] | **0,5316** [0,476–0,584] | **2,47** | 100,0% | **0,5926** [0,560–0,620] ★ |
+| `cloud_gemini` | `hybrid_mmr` | 100,0% | 1.862,63 | 0,5677 [0,459–0,670] | 0,3619 [0,304–0,418] | 2,13 | 100,0% | 0,5745 [0,531–0,609] |
+| `cloud_gemini` | `zero_shot` | 100,0% | 2.094,86 | 0,5666 [0,461–0,667] | 0,3676 [0,307–0,430] | 2,07 | 100,0% | 0,5729 [0,533–0,603] |
+| `local_slm_qwen1.5b` | `dense_rag` | 100,0% | 27.200,55 | 0,4788 [0,385–0,571] | 0,3456 [0,282–0,416] | 2,00 | 86,67% | 0,5073 [0,459–0,553] |
+| `local_slm_qwen1.5b` | `full_5arch` | 100,0% | 39.316,69 | 0,4320 [0,344–0,524] | 0,4400 [0,340–0,536] | 2,27 | **40,00%** | 0,4319 [0,363–0,496] |
+| `local_slm_qwen1.5b` | `hybrid_mmr` | 100,0% | 26.124,53 | 0,4466 [0,352–0,546] | 0,4280 [0,354–0,507] | 2,13 | 86,67% | 0,5220 [0,471–0,572] |
+| `local_slm_qwen1.5b` | `zero_shot` | 100,0% | 50.432,98 | 0,5012 [0,397–0,608] | 0,3589 [0,286–0,433] | 2,13 | 86,67% | 0,5238 [0,479–0,564] |
+
+> ★ = Configurações pertencentes à **Fronteira de Pareto** (não dominadas no trade-off Qualidade Composta $\times$ Latência P50).
+
+### 4.3 Testes Pareados de Wilcoxon ($\alpha = 0{,}05$)
+
+| Comparação Pareada | Métrica | Diferença Média | $p$-valor | Significativo? |
+| :--- | :--- | :---: | :---: | :---: |
+| `cloud_full_5arch` vs `cloud_zero_shot` | `ild` | **+0,1641** | **0,000427** | **Sim** |
+| `cloud_full_5arch` vs `cloud_zero_shot` | `unique_archetypes` | **+0,4000** | **0,033895** | **Sim** |
+| `cloud_full_5arch` vs `cloud_zero_shot` | `mean_cossim_gt` | **-0,1066** | **0,000427** | **Sim** |
+| `slm_hybrid_mmr` vs `slm_zero_shot` | `ild` | **+0,0692** | **0,041260** | **Sim** |
+| `cloud_vs_slm` (`full_5arch`) | `composite_quality` | **+0,1607** | **0,000610** | **Sim** |
+| `cloud_vs_slm` (`full_5arch`) | `length_compliant` | **+0,6000** | **0,002700** | **Sim** |
+| `cloud_vs_slm` (`hybrid_mmr`) | `mean_cossim_gt` | **+0,1211** | **0,018066** | **Sim** |
+
+### 4.4 Avaliação Qualitativa LLM-as-a-Judge (Position-Swap, $N=10$ pares)
+
+Para evitar viés de posição (*Position Bias*), cada par (`cloud_zero_shot` vs. `cloud_full_5arch`) foi julgado duas vezes invertendo a ordem `(A, B)` $\leftrightarrow$ `(B, A)` (20 chamadas ao Gemini). O resultado foi:
+- **Consistência Posicional:** **100,0%** (nenhum empate ou inversão de veredito).
+- **Placar:** **`zero_shot` venceu 9–1** sobre `full_5arch` (nota média **8,12** vs. **6,05**).
+- **Diagnóstico Científico:** Em um corpus pequeno e heterogêneo (450 vídeos de múltiplos nichos), o RAG irrestrito injeta exemplos de outros domínios que funcionam como **ruído temático**. Em vídeos técnicos ou seriados (ex.: *"Subaru STI EJ25 build part 8"*), o `zero_shot` mantém fidelidade literal, enquanto o `full_5arch` força diversidade estilística (clickbait/arquétipos) que o juiz penaliza por perda de especificidade técnica.
+
+---
+
+### Questões de Revisão Técnica — Fase 4
+
+**Questão 31: Por que usar o Teste de Wilcoxon pareado em vez do Teste $t$ de Student?**  
+**Resposta:** Porque a amostra de geração possui $N = 15$ vídeos pareados e métricas como `length_compliant` (proporções discretas) e `ild` não garantem normalidade gaussiana. O Wilcoxon Signed-Rank Test é não-paramétrico, avalia a mediana das diferenças pareadas no mesmo vídeo e não sofre distorções por *outliers*.
+
+**Questão 32: O que é o Bootstrap com 2.000 reamostragens e para que serve?**  
+**Resposta:** É uma técnica de reamostragem com reposição aplicada sobre os $N=15$ vídeos para estimar empiricamente o **Intervalo de Confiança de 95% (IC 95%)** de cada métrica sem assumir distribuição normal, permitindo visualizar a incerteza estatística nas barras de erro da `fig4_generation_metrics_ci.png`.
+
+**Questão 33: Como funciona a Fronteira de Pareto no contexto deste projeto?**  
+**Resposta:** Uma configuração está na Fronteira de Pareto quando nenhuma outra configuração oferece simultaneamente **maior qualidade composta** e **menor latência P50**. Apenas `cloud_gemini` `dense_rag` (`0,5779` em `1,86 s`) e `cloud_gemini` `full_5arch` (`0,5926` em `2,25 s`) são Pareto-ótimas.
+
+**Questão 34: Qual o papel do Position-Swap no protocolo LLM-as-a-Judge?**  
+**Resposta:** Juízes baseados em LLM tendem a favorecer a primeira opção apresentada (*Position Bias*). Ao avaliar cada par nas duas ordens `(A, B)` e `(B, A)` e exigir concordância, garantimos que o veredito reflete a qualidade real dos títulos e não a ordem no prompt (atingimos **100,0%** de consistência).
+
+**Questão 35: Por que o `full_5arch` venceu em diversidade (`ILD +0,1641`) mas perdeu em `CosSim GT (-0,1066)`?**  
+**Resposta:** Porque forçar 5 arquétipos distintos obriga o modelo a explorar ângulos criativos (perguntas, curiosidades, listas) que se afastam lexicalmente do título literal original, criando um trade-off direto entre **diversidade estilística** e **fidelidade literal**.
+
+**Questão 36: Como explicar a queda de `length_compliant` do `Qwen2.5-1.5B` de `86,67%` para `40,00%` no modo `full_5arch`?**  
+**Resposta:** É um fenômeno de **saturação de seguimento de instruções (*Instruction-Following Saturation*)**: ao receber simultaneamente esquema JSON estrito, 5 exemplos RAG e regras dos 5 arquétipos, o SLM de 1,5B parâmetros perde a capacidade de respeitar a restrição de tamanho ($\le 70$ caracteres).
+
+**Questão 37: Por que o `zero_shot` venceu o `full_5arch` por 9–1 no LLM-as-a-Judge?**  
+**Resposta:** Devido ao **ruído de recuperação *cross-domain*** em um corpus de apenas 450 vídeos: recuperar exemplos de nichos distintos desvia o foco de vídeos técnicos específicos, levando o juiz a preferir a precisão direta do `zero_shot` (média `8,12` vs `6,05`).
+
+**Questão 38: Esse resultado negativo (9–1) invalida o uso de RAG?**  
+**Resposta:** Não. Em ciência empírica, resultados negativos bem diagnosticados são valiosos: eles provam que RAG só supera `zero_shot` quando o corpus é **filtrado por nicho/canal** (como ocorre no **Shorts Factory AI** (`https://shortsfactory.ia.br`) em produção) e não misturado entre domínios incompatíveis.
+
+**Questão 39: Por que a `fig1_faiss_pareto.png` foi plotada apenas para `chunks_64`?**  
+**Resposta:** Porque `chunks_64` é a granularidade intermediária padrão (1.350 vetores) onde o trade-off entre `FLAT`, `IVF` e `HNSW` se manifesta sem sobreposição visual excessiva de 33 pontos simultâneos, mantendo 300 DPI legíveis.
+
+**Questão 40: Qual a principal lição prática da comparação Cloud LLM vs. Local SLM na CPU `AMD A8-5500B`?**  
+**Resposta:** O SLM local (`Qwen2.5-1.5B` `Q4_K_M`) garante privacidade e custo zero de API com 100% de JSON válido, mas é **14x a 24x mais lento** (26–50s vs. 1,8–2,2s) e sofre degradação severa de regras de tamanho sob prompts complexos (`full_5arch`).
+
+---
+
+---
+
+## Fase 5 — Relatório Científico, Defesa e Reprodutibilidade ✅
+
+Na fase final, consolidamos todos os resultados empíricos, tabelas, gráficos em 300 DPI e lições de engenharia low-level no relatório acadêmico [`report/main.pdf`](report/main.pdf) (compilado via MiKTeX dentro do limite de $\le 20$ páginas), no roteiro de apresentação [`video/roteiro_apresentacao.md`](video/roteiro_apresentacao.md) (4–5 minutos) e no [`README.md`](README.md) reprodutível.
+
+### Questões de Defesa — Fase 5
+
+**Questão 41: Qual foi a principal contribuição científica deste trabalho além da implementação do RAG?**  
+**Resposta:** A combinação de um protocolo estrito anti-vazamento (`0` sobreposição por `video_id`), benchmark quantitativo de FAISS (`HNSW` $3{,}0\times$ mais rápido com `0,996` recall), análise estatística pareada (Wilcoxon + Bootstrap IC 95% + Pareto) e o diagnóstico honesto de *cross-domain RAG noise* no LLM-as-a-Judge (`9–1` `zero_shot` vs `full_5arch`).
+
+**Questão 42: Como o trabalho se conecta diretamente ao software em produção (**Shorts Factory AI** (`https://shortsfactory.ia.br`))?**  
+**Resposta:** O **Shorts Factory AI** (`https://shortsfactory.ia.br`) usa transcrições de vídeo para buscar títulos virais de referência. Este projeto valida em benchmark público (`PleIAs/YouTube-Commons`) que `Chunks 64w` elimina o truncamento de 128 tokens (`0,00%` vs `95,75%` em `160w`), que `HNSW` substitui busca linear com perda mínima (`0,4%`), e que o RAG precisa de filtragem por nicho para não degradar vídeos técnicos.
+
+**Questão 43: Como um avaliador externo pode reproduzir os experimentos sem GPU?**  
+**Resposta:** Seguindo o `README.md`: criar `.venv` com Python 3.11, configurar `FASTEMBED_CACHE_DIR=C:\fastembed_cache`, informar `GEMINI_API_KEY` em `key.env` e executar em sequência `01_prepare_data.py`, `02_benchmark_faiss.py`, `03_run_generation.py`, `04_evaluate_judge.py` e `05_generate_plots.py`.
+
+**Questão 44: Por que a transparência sobre o `AVX1` (`0xc000001d`) e o `thinking_budget` do Gemini é relevante no relatório?**  
+**Resposta:** Porque em engenharia de IA aplicada, gargalos de infraestrutura (instruções de CPU legada e orçamentos ocultos de tokens de raciocínio) determinam a viabilidade real do sistema tanto quanto a escolha do modelo.
+
+**Questão 45: O que está garantido quanto à segurança de credenciais no repositório Git?**  
+**Resposta:** O `.gitignore` bloqueia `*.env`, `key.env`, `models_cache/`, `data/raw/` e `implementation_plan_unidade3.md`, garantindo que nenhuma chave `GEMINI_API_KEY` ou binário pesado seja rastreado pelo Git.

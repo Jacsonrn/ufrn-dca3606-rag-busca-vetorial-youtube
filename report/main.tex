@@ -1,0 +1,262 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{graphicx}
+\usepackage{xurl}
+\usepackage[hidelinks,breaklinks=true]{hyperref}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{caption}
+\geometry{a4paper, margin=2cm}
+\emergencystretch=1.5em
+
+\title{
+\vspace{-2em}
+\textbf{LLMs, SLMs, RAG e Busca Vetorial Aplicados à Geração e Ranqueamento de Títulos Virais para YouTube}
+\vspace{0.5em} \\
+\large Trabalho da Unidade III --- Inteligência Artificial (DCA3606 / UFRN)}
+\author{
+\textbf{(Prof. Marcelo A. C. Fernandes)}\\
+\vspace{0.5em} \\
+Jacson Arruda Ribeiro
+}
+\date{Dezembro de 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Este trabalho apresenta a fundamentação teórica, a implementação e a avaliação empírica rigorosa de um sistema de Geração Aumentada por Recuperação (\textit{Retrieval-Augmented Generation} --- RAG) e busca vetorial aplicado à geração e ao ranqueamento de títulos para vídeos do YouTube. Conectando um caso real de produção (\textbf{Shorts Factory AI}, \url{https://shortsfactory.ia.br}) ao benchmark acadêmico público \texttt{PleIAs/YouTube-Commons}, o estudo implementa um protocolo estrito anti-vazamento (\textit{data leakage}) sobre 2.967 vídeos deduplicados, divididos de forma disjunta por \texttt{video\_id} em Corpus (450 vídeos), Teste de Recuperação (100) e Teste de Geração (40). Emprega-se o modelo multilíngue \texttt{paraphrase-multilingual-mpnet-base-v2} (768 dimensões) em três granularidades (\textit{Title-Only}, \textit{Chunks 64w} e \textit{Chunks 160w}) e comparam-se três índices FAISS (\texttt{IndexFlatIP}, \texttt{IndexIVFFlat} e \texttt{IndexHNSWFlat}), além de sete estratégias de recuperação combinando busca densa, BM25 com \textit{Reciprocal Rank Fusion} (RRF), \textit{Maximal Marginal Relevance} (MMR) e balanceamento por cinco arquétipos virais. Na etapa generativa, 120 execuções pareadas ($N=15$ vídeos $\times$ 4 ablações $\times$ 2 backends) confrontam o LLM em nuvem \texttt{gemini-3.8-flash} com o SLM local quantizado \texttt{Qwen2.5-1.5B-Instruct} (\texttt{Q4\_K\_M}) em hardware CPU legado (\texttt{AMD A8-5500B}, AVX1). Os resultados demonstram que \texttt{HNSW} atinge \textit{Recall@5} de 0{,}996 com \textit{speedup} de $3{,}0\times$ sobre busca exata; que a ablação \texttt{full\_5arch} eleva significativamente a diversidade semântica ($\Delta\text{ILD} = +0{,}1641$, $p = 0{,}000427$); que o SLM local sofre saturação de instruções sob prompts complexos (conformidade de tamanho cai de 86{,}7\% para 40{,}0\%); e que, sob avaliação cega \textit{LLM-as-a-Judge} com \textit{Position-Swap} (100\% de consistência posicional), o modo \texttt{zero\_shot} vence por 9--1 devido ao ruído temático \textit{cross-domain} do corpus reduzido, validando cientificamente a necessidade de filtragem por nicho em produção.
+\end{abstract}
+
+\section{Introdução e Conexão com Produção}
+A escolha de títulos em plataformas de vídeo como o YouTube impacta diretamente a taxa de cliques (\textit{Click-Through Rate} --- CTR) e a distribuição algorítmica do conteúdo. Em sistemas de produção como o \textbf{Shorts Factory AI} (\url{https://shortsfactory.ia.br}), a geração automatizada de títulos apoia-se na transcrição da narração do vídeo como consulta (\textit{query}) para recuperar títulos de referência bem-sucedidos e orientar Modelos de Linguagem Grandes (LLMs) na síntese de alternativas atrativas.
+
+Contudo, transpor essa arquitetura de produção para um estudo científico reprodutível exige superar três desafios: (i) substituir cotas privadas da YouTube Data API v3 por um \textit{corpus} público e auditável; (ii) investigar formalmente se a indexação por \textit{chunks} da transcrição supera a indexação apenas por título (\textit{Title-Only}); e (iii) quantificar o compromisso entre qualidade, diversidade, latência e custo computacional ao comparar um LLM em nuvem (\texttt{gemini-3.8-flash}) com um Modelo de Linguagem Pequeno (SLM) quantizado executando localmente em CPU (\texttt{Qwen2.5-1.5B-Instruct}).
+
+Para estruturar a diversidade estilística sem depender de métricas proprietárias de visualização ausentes no dataset público, os títulos foram rotulados em cinco arquétipos virais derivados dos vetores-âncora (\texttt{ANCHORS}) de produção: (1) \textit{Curiosidade e Mistério}, (2) \textit{Autoridade e Guia Prático}, (3) \textit{Urgência e Alerta}, (4) \textit{Lista e Estrutura Numerada} e (5) \textit{História e Transformação Pessoal}.
+
+\section{Fundamentação Teórica}
+
+\subsection{Embeddings Densos e Chunking}
+Representações vetoriais densas projetam textos de comprimento variável em um espaço euclidiano contínuo $\mathbb{R}^d$ ($d=768$ no modelo \texttt{paraphrase-multilingual-mpnet-base-v2}). Quando os vetores são normalizados pela norma $L_2$, o produto interno equivale exatamente à similaridade de cosseno: $\langle \mathbf{u}, \mathbf{v} \rangle = \cos(\theta)$. Entretanto, codificadores baseados em \textit{Transformers} possuem limite máximo de janela de contexto (128 \textit{tokens} no modelo adotado). Textos longos sofrem truncamento silencioso, motivando a segmentação (\textit{chunking}) em janelas deslizantes de 64 palavras (\textit{Chunks 64w}, com sobreposição de 16 palavras) e 160 palavras (\textit{Chunks 160w}, com sobreposição de 32 palavras).
+
+\subsection{Índices Vetoriais FAISS: FLAT, IVF e HNSW}
+A biblioteca FAISS implementa estruturas de busca exata e aproximada (ANN --- \textit{Approximate Nearest Neighbors}):
+\begin{itemize}
+    \item \textbf{\texttt{IndexFlatIP}:} Busca exata por força bruta com complexidade $O(N \cdot d)$, garantindo \textit{Recall@k} $= 1{,}000$ como linha de base.
+    \item \textbf{\texttt{IndexIVFFlat}:} Particiona o espaço vetorial em \texttt{nlist} células de Voronoi via \textit{k-means} e inspeciona apenas \texttt{nprobe} listas na consulta, reduzindo a latência às custas de perda controlada de revocação.
+    \item \textbf{\texttt{IndexHNSWFlat}:} Constrói um grafo hierárquico navegável de pequeno mundo (\textit{Hierarchical Navigable Small World}), alcançando complexidade sublinear $O(\log N)$ com altíssima revocação, controlada pelos parâmetros $M$ (grau máximo) e \texttt{efSearch}.
+\end{itemize}
+
+\subsection{Recuperação Híbrida (BM25 + RRF), MMR e Arquétipos}
+A busca densa captura semântica, mas pode falhar em termos raros ou jargões técnicos. A fusão híbrida combina o ranqueamento léxico \textbf{BM25} com o ranqueamento denso via \textbf{\textit{Reciprocal Rank Fusion} (RRF)}:
+\begin{equation}
+\text{RRF}(d) = \sum_{r \in R} \frac{1}{k + \text{rank}_r(d)}, \quad k = 60
+\end{equation}
+Para evitar redundância entre os $k$ documentos recuperados, aplica-se o \textbf{\textit{Maximal Marginal Relevance} (MMR)} ($\lambda = 0{,}6$), balanceando relevância à consulta e novidade em relação aos itens já selecionados. Por fim, a estratégia \texttt{full\_5arch} força a seleção de um exemplo por arquétipo viral.
+
+\subsection{Avaliação Estatística e LLM-as-a-Judge}
+Dada a amostra pareada de $N=15$ vídeos na etapa generativa e a não-normalidade de proporções e distâncias semânticas, adotam-se o **Teste de Wilcoxon Pareado** ($\alpha = 0{,}05$), intervalos de confiança via **Bootstrap** (2.000 reamostragens) e análise de **Fronteira de Pareto** (Qualidade Composta $\times$ Latência P50). Na avaliação qualitativa, mitiga-se o viés de posição (*Position Bias*) com o protocolo **Position-Swap**, julgando cada par nas ordens $(A,B)$ e $(B,A)$.
+
+\section{Engenharia do Dataset e Protocolo Anti-Vazamento}
+Utilizou-se o arquivo \texttt{cctube\_0.parquet} do dataset público \texttt{PleIAs/YouTube-Commons} (licença CC-BY-4.0). O funil de filtragem e sanitização anti-vazamento seguiu as etapas:
+\begin{enumerate}
+    \item \textbf{Filtragem Nativa:} De 49.967 registros brutos, selecionaram-se 5.312 vídeos com transcrição e título nativos válidos em português ou inglês e comprimento mínimo de transcrição.
+    \item \textbf{Deduplicação:} Remoção de duplicatas por \texttt{video\_id} e título normalizado, restando 2.967 vídeos únicos.
+    \item \textbf{Split Disjunto por \texttt{video\_id}:} Particionamento estrito sem sobreposição (0 \texttt{video\_id} em comum) em \textbf{Corpus} (450 vídeos), \textbf{Teste de Recuperação} (100 vídeos, dos quais 16 possuem canal-irmão no Corpus) e \textbf{Teste de Geração} (40 vídeos, dos quais 15 foram sorteados para geração pareada).
+\end{enumerate}
+
+A distribuição dos 5 arquétipos no Corpus (450 vídeos) apresentou equilíbrio natural: 128, 101, 94, 77 e 50 vídeos por arquétipo. A Tabela~\ref{tab:ingestao} resume o custo de vetorização e a taxa de truncamento medida na janela de 128 \textit{tokens}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Granularidade} & \textbf{Vetores Indexados} & \textbf{Tempo de Ingestão (s)} & \textbf{Taxa de Truncamento (\%)} \\ \midrule
+\texttt{Title-Only} & 450 & 109{,}99 & 0{,}00\% \\
+\texttt{Chunks 64w} & 1.350 & 816{,}99 & 0{,}00\% \\
+\texttt{Chunks 160w} & 895 & 1.178{,}49 & 95{,}75\% \\ \bottomrule
+\end{tabular}
+\caption{Ingestão vetorial em CPU (\texttt{AMD A8-5500B}) e impacto do limite de 128 \textit{tokens}.}
+\label{tab:ingestao}
+\end{table}
+
+\section{Metodologia Experimental e Ambiente de Hardware}
+Todos os experimentos foram executados localmente em Python 3.11.9 sobre um processador legado \textbf{AMD A8-5500B} (2 núcleos / 4 \textit{threads}, 3{,}2 GHz, 13{,}95 GB RAM, suporte a \texttt{AVX 1.0} e \texttt{FMA3}, sem \texttt{AVX2} e sem GPU dedicada). A avaliação automática da geração utilizou a métrica agregada \textbf{Qualidade Composta}:
+\begin{equation}
+\text{CompositeQuality} = 0{,}35 \cdot \text{CosSim}_{GT} + 0{,}30 \cdot \text{ILD} + 0{,}20 \cdot \frac{\text{UniqueArch}}{5} + 0{,}15 \cdot \text{LengthComp}
+\end{equation}
+onde $\text{CosSim}_{GT}$ mede a aderência semântica ao título real, $\text{ILD}$ mede a diversidade intra-lista, $\text{UniqueArch}$ conta os arquétipos distintos (1 a 5) e $\text{LengthComp}$ verifica o teto editorial de 70 caracteres.
+
+\section{Resultados Empíricos e Análise Estatística}
+
+\subsection{Experimento 1: Benchmark de Índices FAISS (\texttt{chunks\_64}, 1.350 vetores)}
+A Tabela~\ref{tab:faiss} e a Figura~\ref{fig:faiss_pareto} apresentam o compromisso entre \textit{Recall@5}, latência P50 e memória para \texttt{chunks\_64}. O índice \texttt{HNSW(M=16,efS=32)} alcança \textit{Recall@5} de \textbf{0{,}996} com latência de \textbf{0{,}253 ms} (\textit{speedup} de \textbf{3{,}0$\times$} sobre o \texttt{FLAT}), enquanto \texttt{IVF(nlist=32,nprobe=4)} atinge \textbf{0{,}155 ms} (\textbf{4{,}9$\times$} mais rápido) ao custo de queda de revocação para 0{,}838.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Configuração FAISS} & \textbf{Recall@5} & \textbf{MRR@5} & \textbf{P50 (ms)} & \textbf{QPS} & \textbf{Memória (KB)} \\ \midrule
+\texttt{FLAT} (Exato) & 1{,}000 & 1{,}000 & 0{,}765 & 1.219{,}5 & 4.050{,}0 \\
+\texttt{IVF(nlist=16,nprobe=4)} & 0{,}870 & 0{,}910 & 0{,}190 & 4.874{,}9 & 4.108{,}8 \\
+\texttt{IVF(nlist=16,nprobe=8)} & 0{,}970 & 0{,}990 & 0{,}448 & 2.053{,}4 & 4.108{,}8 \\
+\texttt{IVF(nlist=32,nprobe=4)} & 0{,}838 & 0{,}920 & \textbf{0{,}155} & \textbf{5.556{,}8} & 4.156{,}9 \\
+\texttt{HNSW(M=16,efS=32)} & \textbf{0{,}996} & \textbf{1{,}000} & 0{,}253 & 3.827{,}1 & 4.239{,}6 \\
+\texttt{HNSW(M=16,efS=64)} & 1{,}000 & 1{,}000 & 0{,}390 & 2.137{,}4 & 4.239{,}6 \\
+\texttt{HNSW(M=32,efS=32)} & 1{,}000 & 1{,}000 & 0{,}272 & 3.329{,}1 & 4.407{,}8 \\ \bottomrule
+\end{tabular}
+\caption{Benchmark FAISS em \texttt{chunks\_64} (1.350 vetores, 768 dimensões).}
+\label{tab:faiss}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\linewidth]{figures/fig1_faiss_pareto.png}
+\caption{Fronteira de Pareto FAISS em \texttt{chunks\_64}: \textit{Recall@5} vs. Latência P50.}
+\label{fig:faiss_pareto}
+\end{figure}
+
+\subsection{Experimento 2: Ablação de 7 Estratégias de Recuperação (100 queries)}
+A Tabela~\ref{tab:retrieval} e a Figura~\ref{fig:retrieval} comparam as sete estratégias de recuperação. \texttt{1\_title\_only\_dense} obtém o maior \texttt{nDCG@5} (0{,}7120), pois títulos curtos preservam alta densidade temática; porém, \texttt{5\_chunks\_64\_hybrid\_rrf} eleva o acerto em canais-irmãos (\texttt{same\_ch} = 0{,}5625) e a diversidade (\texttt{ILD} = 0{,}8374), enquanto \texttt{7\_chunks\_64\_hybrid\_rrf\_mmr\_5arch} maximiza a cobertura de arquétipos (\textbf{4{,}26} de 5).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Estratégia de Recuperação} & \textbf{CosSim@5} & \textbf{nDCG@5} & \textbf{SameCh@5} & \textbf{ILD@5} & \textbf{Arq.@5} \\ \midrule
+\texttt{1\_title\_only\_dense} & \textbf{0{,}3144} & \textbf{0{,}7120} & 0{,}3125 & 0{,}6830 & 2{,}68 \\
+\texttt{2\_chunks\_64\_dense} & 0{,}2371 & 0{,}5408 & 0{,}3125 & 0{,}8046 & 3{,}12 \\
+\texttt{3\_chunks\_160\_dense} & 0{,}2503 & 0{,}5623 & 0{,}5000 & 0{,}7936 & 3{,}01 \\
+\texttt{4\_title\_only\_hybrid\_rrf} & 0{,}2402 & 0{,}5507 & 0{,}2500 & 0{,}7939 & 3{,}00 \\
+\texttt{5\_chunks\_64\_hybrid\_rrf} & 0{,}2183 & 0{,}4987 & \textbf{0{,}5625} & \textbf{0{,}8374} & 2{,}98 \\
+\texttt{6\_chunks\_64\_hybrid\_rrf\_mmr} & 0{,}2677 & 0{,}6243 & 0{,}3750 & 0{,}7944 & 3{,}00 \\
+\texttt{7\_chunks\_64\_hybrid\_rrf\_mmr\_5arch} & 0{,}2447 & 0{,}5849 & 0{,}3125 & 0{,}8184 & \textbf{4{,}26} \\ \bottomrule
+\end{tabular}
+\caption{Ablação das 7 estratégias de recuperação sobre 100 consultas disjuntas.}
+\label{tab:retrieval}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig2_retrieval_ablation.png}
+\caption{Comparativo das 7 estratégias de recuperação (\texttt{nDCG@5}, \texttt{ILD@5}, \texttt{Arq.@5}).}
+\label{fig:retrieval}
+\end{figure}
+
+\subsection{Experimentos 3 e 4: Geração Cloud vs. SLM Local e Fronteira de Pareto}
+A Tabela~\ref{tab:gen_summary} consolida as 120 gerações pareadas com Bootstrap IC 95\%. Ambos os backends atingiram \textbf{100{,}0\%} de JSON válido. Apenas duas configurações pertencem à \textbf{Fronteira de Pareto} (Figura~\ref{fig:cloud_slm}): \texttt{cloud\_gemini} \texttt{dense\_rag} (qualidade 0{,}5779 em 1{,}86 s) e \texttt{cloud\_gemini} \texttt{full\_5arch} (qualidade 0{,}5926 em 2{,}25 s). A Figura~\ref{fig:gen_ci} detalha os intervalos de confiança de 95\% por métrica.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Backend} & \textbf{Ablação} & \textbf{P50 (ms)} & \textbf{CosSim GT} & \textbf{ILD} & \textbf{Arq.} & \textbf{Len. (\%)} & \textbf{Qual. Composta [IC 95\%]} \\ \midrule
+\texttt{cloud\_gemini} & \texttt{dense\_rag} & \textbf{1.860{,}3} & \textbf{0{,}5819} & 0{,}3236 & 2{,}33 & 100{,}0 & 0{,}5779 [0{,}530--0{,}617] $\star$ \\
+\texttt{cloud\_gemini} & \texttt{full\_5arch} & 2.245{,}4 & 0{,}4600 & \textbf{0{,}5316} & \textbf{2{,}47} & 100{,}0 & \textbf{0{,}5926} [0{,}560--0{,}620] $\star$ \\
+\texttt{cloud\_gemini} & \texttt{hybrid\_mmr} & 1.862{,}6 & 0{,}5677 & 0{,}3619 & 2{,}13 & 100{,}0 & 0{,}5745 [0{,}531--0{,}609] \\
+\texttt{cloud\_gemini} & \texttt{zero\_shot} & 2.094{,}9 & 0{,}5666 & 0{,}3676 & 2{,}07 & 100{,}0 & 0{,}5729 [0{,}533--0{,}603] \\
+\texttt{local\_slm\_qwen1.5b} & \texttt{dense\_rag} & 27.200{,}6 & 0{,}4788 & 0{,}3456 & 2{,}00 & 86{,}7 & 0{,}5073 [0{,}459--0{,}553] \\
+\texttt{local\_slm\_qwen1.5b} & \texttt{full\_5arch} & 39.316{,}7 & 0{,}4320 & 0{,}4400 & 2{,}27 & \textbf{40{,}0} & 0{,}4319 [0{,}363--0{,}496] \\
+\texttt{local\_slm\_qwen1.5b} & \texttt{hybrid\_mmr} & 26.124{,}5 & 0{,}4466 & 0{,}4280 & 2{,}13 & 86{,}7 & 0{,}5220 [0{,}471--0{,}572] \\
+\texttt{local\_slm\_qwen1.5b} & \texttt{zero\_shot} & 50.433{,}0 & 0{,}5012 & 0{,}3589 & 2{,}13 & 86{,}7 & 0{,}5238 [0{,}479--0{,}564] \\ \bottomrule
+\end{tabular}
+\caption{Resumo da geração pareada ($N=15$ vídeos, 100\% JSON válido em todos os casos; $\star$ = Pareto-ótimo).}
+\label{tab:gen_summary}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fig3_cloud_vs_slm_tradeoff.png}
+\caption{Trade-off Qualidade Composta vs. Latência P50 (Cloud LLM vs. Local SLM).}
+\label{fig:cloud_slm}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/fig4_generation_metrics_ci.png}
+\caption{Métricas de geração com intervalos de confiança Bootstrap (95\%, 2.000 reamostragens).}
+\label{fig:gen_ci}
+\end{figure}
+
+\subsection{Testes Pareados de Wilcoxon ($\alpha = 0{,}05$, $N = 15$)}
+A Tabela~\ref{tab:wilcoxon} destaca as diferenças estatisticamente significativas identificadas pelo teste de Wilcoxon. Confirma-se que \texttt{full\_5arch} na nuvem amplia significativamente a diversidade ($\Delta\text{ILD} = +0{,}1641$, $p = 0{,}000427$) e os arquétipos ($+0{,}4000$, $p = 0{,}033895$), reduzindo a similaridade literal ao título original ($-0{,}1066$, $p = 0{,}000427$).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Comparação Pareada} & \textbf{Métrica} & \textbf{Dif. Média} & \textbf{$p$-valor} & \textbf{Signif.} \\ \midrule
+\texttt{cloud\_full\_5arch} vs \texttt{zero\_shot} & \texttt{ild} & $+0{,}1641$ & 0{,}000427 & Sim \\
+\texttt{cloud\_full\_5arch} vs \texttt{zero\_shot} & \texttt{unique\_archetypes} & $+0{,}4000$ & 0{,}033895 & Sim \\
+\texttt{cloud\_full\_5arch} vs \texttt{zero\_shot} & \texttt{mean\_cossim\_gt} & $-0{,}1066$ & 0{,}000427 & Sim \\
+\texttt{slm\_hybrid\_mmr} vs \texttt{zero\_shot} & \texttt{ild} & $+0{,}0692$ & 0{,}041260 & Sim \\
+\texttt{cloud} vs \texttt{slm} (\texttt{full\_5arch}) & \texttt{composite\_quality} & $+0{,}1607$ & 0{,}000610 & Sim \\
+\texttt{cloud} vs \texttt{slm} (\texttt{full\_5arch}) & \texttt{length\_compliant} & $+0{,}6000$ & 0{,}002700 & Sim \\
+\texttt{cloud} vs \texttt{slm} (\texttt{hybrid\_mmr}) & \texttt{mean\_cossim\_gt} & $+0{,}1211$ & 0{,}018066 & Sim \\ \bottomrule
+\end{tabular}
+\caption{Resultados estatisticamente significativos do Teste Pareado de Wilcoxon ($\alpha = 0{,}05$).}
+\label{tab:wilcoxon}
+\end{table}
+
+\subsection{Avaliação Qualitativa LLM-as-a-Judge (\textit{Position-Swap}, $N = 10$)}
+Na avaliação cega por pares (\texttt{cloud\_zero\_shot} vs. \texttt{cloud\_full\_5arch}), com inversão de ordem $(A,B) \leftrightarrow (B,A)$, obteve-se \textbf{100{,}0\% de consistência posicional}. O modo \texttt{zero\_shot} venceu por \textbf{9--1} (nota média \textbf{8{,}12} contra \textbf{6{,}05}, Figura~\ref{fig:judge}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.84\linewidth]{figures/fig5_judge_winrate.png}
+\caption{Placar LLM-as-a-Judge com \textit{Position-Swap} (100\% de consistência posicional).}
+\label{fig:judge}
+\end{figure}
+
+\textbf{Diagnóstico Científico:} Em um corpus reduzido e heterogêneo (450 vídeos de múltiplos nichos), o RAG irrestrito injeta exemplos de domínios distintos que atuam como \textbf{ruído temático}. Em vídeos técnicos ou seriados (ex.: \textit{``Subaru STI EJ25 build part 8''}), o \texttt{zero\_shot} preserva precisão factual, enquanto o \texttt{full\_5arch} força diversidade estilística que o juiz penaliza por perda de especificidade.
+
+\section{Engenharia Low-Level e Lições Aprendidas}
+\begin{enumerate}
+    \item \textbf{Orçamento Compartilhado de \textit{Thinking Tokens} (Gemini 3.x):} Com \nolinkurl{max_output_tokens=512}, o raciocínio interno consumia todo o limite, truncando o JSON (\texttt{0\%} válido). A correção com \nolinkurl{thinking_budget: 0} e \nolinkurl{max_output_tokens: 2048} elevou a validade para \textbf{100{,}0\%}.
+    \item \textbf{Incompatibilidade \texttt{AVX2} vs. \texttt{AVX1} (\texttt{0xc000001d}):} O pacote \texttt{llama-cpp-python} pré-compilado disparava \nolinkurl{STATUS_ILLEGAL_INSTRUCTION} na CPU \texttt{AMD A8-5500B} (sem \texttt{AVX2}). A solução foi executar o binário oficial \texttt{llama-server.exe} (\textit{build} \texttt{b13350}, \textit{Dynamic CPU Backend Dispatch} seguro para AVX1) via HTTP local (\texttt{127.0.0.1:8089}).
+    \item \textbf{Limite \texttt{MAX\_PATH} no Windows (260 caracteres):} Caminhos profundos do cache FastEmbed falhavam na abertura de arquivos ONNX; o uso de caminho curto (\nolinkurl{C:\fastembed_cache}) resolveu o bloqueio.
+    \item \textbf{Saturação de Instruções no SLM:} No modo \texttt{full\_5arch}, o \texttt{Qwen2.5-1.5B} sofreu queda de conformidade de tamanho de \textbf{86{,}7\%} para \textbf{40{,}0\%}, evidenciando o limite de capacidade de modelos de 1{,}5B parâmetros sob múltiplas restrições simultâneas.
+\end{enumerate}
+
+\section{Limitações e Trabalhos Futuros}
+As principais limitações incluem a ausência de \texttt{view\_count} no \texttt{PleIAs/YouTube-Commons}, o tamanho reduzido do corpus (450 vídeos multidomínio) e a ausência de GPU dedicada para testar SLMs maiores (7B--14B). Como trabalhos futuros, propõe-se: (i) filtragem estrita de RAG por nicho/canal (espelhando o \textbf{Shorts Factory AI} em produção); (ii) testes A/B reais de CTR no YouTube Studio; e (iii) avaliação de SLMs de 7B+ parâmetros em GPU.
+
+\section{Conclusão}
+O projeto atingiu todos os objetivos acadêmicos e de engenharia: validou-se um pipeline completo de RAG e busca vetorial com protocolo anti-vazamento rigoroso, quantificou-se o ganho de $3{,}0\times$ do índice \texttt{HNSW} com 99{,}6\% de revocação, demonstrou-se estatisticamente o compromisso entre diversidade (\texttt{ILD}) e fidelidade literal (\texttt{CosSim GT}) e documentou-se com honestidade científica quando o RAG \textit{cross-domain} é superado pelo \texttt{zero\_shot}, consolidando recomendações práticas diretamente aplicáveis ao software em produção.
+
+\section{Links Públicos, Contribuição Individual e Uso de IA}
+\begin{itemize}
+    \item \textbf{Repositório GitHub:} \url{https://github.com/Jacsonrn/ufrn-dca3606-rag-busca-vetorial-youtube}
+    \item \textbf{Software em Produção (Shorts Factory AI):} \url{https://shortsfactory.ia.br}
+    \item \textbf{Dataset Público:} \url{https://huggingface.co/datasets/PleIAs/YouTube-Commons}
+    \item \textbf{Vídeo de Apresentação (4--5 min):} \texttt{[INSERIR\_LINK\_VIDEO\_YOUTUBE\_4\_5\_MIN]}
+\end{itemize}
+\textbf{Contribuição Individual:} Concepção, engenharia de dados, experimentos, análise estatística, gráficos e redação realizados integralmente por Jacson Arruda Ribeiro.\\
+\textbf{Declaração de Uso de IA:} Os modelos Gemini 3.x foram utilizados como sistema sob teste e juiz cego (\textit{LLM-as-a-Judge}); assistentes de codificação baseados em IA auxiliaram na estruturação de scripts, formatação LaTeX e verificação estatística sob supervisão integral do autor.
+
+\begin{thebibliography}{9}
+\bibitem{lewis2020} Lewis, P. et al. ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.'' \textit{NeurIPS}, 2020.
+\bibitem{malkov2018} Malkov, Y. A.; Yashunin, D. A. ``Efficient and Robust Approximate Nearest Neighbor Search Using Hierarchical Navigable Small World Graphs.'' \textit{IEEE TPAMI}, 2018.
+\bibitem{johnson2019} Johnson, J.; Douze, M.; Jégou, H. ``Billion-Scale Similarity Search with GPUs.'' \textit{IEEE TBD}, 2019.
+\bibitem{cormack2009} Cormack, G. V.; Clarke, C. L.; Buettcher, S. ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.'' \textit{SIGIR}, 2009.
+\bibitem{carbonell1998} Carbonell, J.; Goldstein, J. ``The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries.'' \textit{SIGIR}, 1998.
+\bibitem{reimers2019} Reimers, N.; Gurevych, I. ``Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks.'' \textit{EMNLP}, 2019.
+\bibitem{zheng2023} Zheng, L. et al. ``Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena.'' \textit{NeurIPS}, 2023.
+\bibitem{pleias2024} PleIAs. ``YouTube-Commons: A Large-Scale Open-License Dataset of YouTube Transcripts.'' \textit{Hugging Face}, 2024.
+\end{thebibliography}
+
+\end{document}
